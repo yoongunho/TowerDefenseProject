@@ -51,7 +51,9 @@ private:
     bool Frozen=true, Pause=false, Fast=false, Demo=false;
     int Hover=-1, Frame=0;
     float NoticeFor=0, Remainder=0, Tune=0;
-    FString Notice;
+    FString Notice, NoticeDetail;
+    static constexpr float WaveIntroDuration=1.65f;
+    float WaveIntroFor=0;
     float ScaleUI=1,DX=0,DY=0,MX=0,MY=0;
     void Mesh(int shape,uint32 tint,FVector pos,FVector size,FRotator rot=FRotator::ZeroRotator);
     bool Model(int shape,FVector pos,float scale=1.f,float yaw=0.f);
@@ -66,7 +68,8 @@ private:
     void Tone(float hz,float seconds=.11f,float gain=.1f,float end=1.1f);
     void Choose(int i);
     void Launch();
-    void Tell(FString message);
+    void Tell(FString message,FString detail=FString());
+    void DrawAnnouncements();
     void ResetRun();
     void Box(float x,float y,float w,float h,uint32 color,float radius=12,float alpha=1);
     void Line(float x,float y,float u,float v,float width,uint32 color);

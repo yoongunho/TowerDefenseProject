@@ -342,15 +342,19 @@ void ATowerDefenseHUD::Tone(float hz,float seconds,float gain,float end)
     }
     Sound->QueueAudio(reinterpret_cast<uint8*>(samples.GetData()),n*2);
 }
-void ATowerDefenseHUD::Tell(FString message){Notice=message;NoticeFor=1.9f;}
+void ATowerDefenseHUD::Tell(FString message,FString detail){
+    Notice=MoveTemp(message);
+    NoticeDetail=MoveTemp(detail);
+    NoticeFor=NoticeDetail.IsEmpty()?1.9f:2.4f;
+}
 void ATowerDefenseHUD::Choose(int i){Hand.select(i);NoticeFor=0;Tone(480+50*i,.075f);}
 void ATowerDefenseHUD::Launch(){
     if(G.running||Pause||G.ended())return;
     if(!G.wave&&G.gold>=70&&std::none_of(G.pads.begin(),G.pads.end(),[](const Pad& p){return p.kind>=0;})){Tell(TEXT("먼저 잔디에 타워를 세워 보세요"));return;}
-    G.start();Hand.clear();NoticeFor=0;Tone(420,.24f,.16f,2);
+    G.start();Hand.clear();NoticeFor=0;WaveIntroFor=WaveIntroDuration;Tone(420,.24f,.16f,2);
 }
 void ATowerDefenseHUD::ResetRun(){
-    G=Game();ClearDeparted();Pause=false;Fast=false;Hand.clear();NoticeFor=0;Remainder=0;Tone(660);
+    G=Game();ClearDeparted();Pause=false;Fast=false;Hand.clear();NoticeFor=0;WaveIntroFor=0;Remainder=0;Tone(660);
 }
 void ATowerDefenseHUD::Tick(float dt)
 {
@@ -361,8 +365,10 @@ void ATowerDefenseHUD::Tick(float dt)
     float aspect=x/float(FMath::Max(y,1));
     float fov=FMath::RadiansToDegrees(2*FMath::Atan(FMath::Max(1600.f,900*aspect)/14400));
     View->GetCameraComponent()->SetFieldOfView(fov);
-    NoticeFor-=dt;
     if(!Pause&&!G.ended()){
+        // HUD timing stays readable at both simulation speeds.
+        NoticeFor=FMath::Max(0.f,NoticeFor-dt);
+        WaveIntroFor=FMath::Max(0.f,WaveIntroFor-dt);
         int kills=G.kills,life=G.lives;
         bool active=G.running;
         Remainder+=FMath::Min(.15f,dt)*(Fast?2:1);

@@ -2,6 +2,8 @@
 #include "TowerDefensePalette.h"
 #include "Engine/Canvas.h"
 #include "Engine/Texture2D.h"
+#include "CanvasItem.h"
+#include "Engine/Font.h"
 #include "GameFramework/PlayerController.h"
 #include "InputCoreTypes.h"
 #include "Misc/ConfigCacheIni.h"
@@ -17,7 +19,7 @@ void ATowerDefenseHUD::Box(float x,float y,float w,float h,uint32 color,float ra
 {
     FLinearColor ink=Ink(color);ink.A=alpha;
     const float r=FMath::Min(radius,FMath::Min(w,h)*.5f);
-    if(r<=0||alpha<1){DrawRect(ink,DX+x*ScaleUI,DY+y*ScaleUI,w*ScaleUI,h*ScaleUI);return;}
+    if(r<=0){DrawRect(ink,DX+x*ScaleUI,DY+y*ScaleUI,w*ScaleUI,h*ScaleUI);return;}
     TArray<FCanvasUVTri> tris;
     FVector2D mid(DX+(x+w*.5f)*ScaleUI,DY+(y+h*.5f)*ScaleUI);
     FVector2D last=mid,first=mid;
@@ -35,7 +37,11 @@ void ATowerDefenseHUD::Box(float x,float y,float w,float h,uint32 color,float ra
         }
         last=next;
     }
-    Canvas->K2_DrawTriangle(White,MoveTemp(tris));
+    if(alpha<1.f && White && White->GetResource()){
+        FCanvasTriangleItem item(tris,White->GetResource());
+        item.BlendMode=SE_BLEND_Translucent;
+        Canvas->DrawItem(item);
+    }else Canvas->K2_DrawTriangle(White,MoveTemp(tris));
 }
 void ATowerDefenseHUD::Line(float x,float y,float u,float v,float width,uint32 color){
     DrawLine(DX+x*ScaleUI,DY+y*ScaleUI,DX+u*ScaleUI,DY+v*ScaleUI,Ink(color),width*ScaleUI);
@@ -45,6 +51,48 @@ void ATowerDefenseHUD::Label(float x,float y,const FString& msg,float size,uint3
     float h=FMath::Max(1.,Canvas->K2_TextSize(Face,TEXT("Ag"),FVector2D(1,1)).Y);
     float f=ScaleUI*size/h;
     Canvas->K2_DrawText(Face,msg,FVector2D(DX+x*ScaleUI,DY+y*ScaleUI),FVector2D(f,f),Ink(color),0,FLinearColor::Transparent,FVector2D::ZeroVector,center,true,false);
+}
+void ATowerDefenseHUD::DrawAnnouncements()
+{
+    using namespace TDView;
+    // Rasterize at the displayed size so large digits stay crisp.
+    auto title=[&](float x,float y,const FString& text,float points,uint32 color,float alpha,bool center=true){
+        FLinearColor ink=Ink(color);ink.A=alpha;
+        FSlateFontInfo font=Face->GetLegacySlateFontInfo();
+        font.FontObject=Face.Get();
+        font.Size=FMath::Max(1.f,points*ScaleUI);
+        font.TypefaceFontName=TEXT("Bold");
+        FCanvasTextItem item(FVector2D(DX+x*ScaleUI,DY+y*ScaleUI),FText::FromString(text),font,ink);
+        item.bCentreX=center;
+        item.bCentreY=true;
+        Canvas->DrawItem(item);
+    };
+    if(G.running && WaveIntroFor>0){
+        const float enter=FMath::SmoothStep(0.f,.18f,WaveIntroDuration-WaveIntroFor);
+        const float leave=FMath::SmoothStep(0.f,.38f,WaveIntroFor);
+        const float a=enter*leave;
+        const float y=450.f+26.f*(1.f-enter)-32.f*(1.f-leave);
+        const uint32 accent=G.wave%5==0?Pink:Mint;
+        Box(601,y-54,398,119,Deep,49,a*.96f);
+        Box(601,y-61,398,119,Navy,49,a);
+        for(int i:{-1,1}){
+            Box(793+i*173,y-9,14,14,accent,7,a);
+            Box(786+i*224,y-7,28,10,accent,5,a);
+            Box(795+i*253,y-7,10,10,Paper,5,a);
+        }
+        title(739,y,TEXT("WAVE"),46,Paper,a);
+        title(895,y-2,FString::Printf(TEXT("%02d"),G.wave),64,Yellow,a);
+    }
+    if(NoticeFor>0 && !NoticeDetail.IsEmpty()){
+        const float a=FMath::SmoothStep(0.f,.28f,NoticeFor);
+        const float y=151.f-12.f*(1.f-a);
+        Box(505,y-46,590,96,Deep,28,a);
+        Box(505,y-51,590,96,Navy,28,a);
+        Box(528,y-28,50,50,Pink,25,a);
+        title(553,y-4,TEXT("!"),26,Paper,a);
+        title(600,y-20,Notice,19.5f,Paper,a,false);
+        title(600,y+16,NoticeDetail,15.5f,Yellow,a,false);
+    }
 }
 FVector2D ATowerDefenseHUD::Screen(Point p,float height) const
 {
@@ -137,7 +185,7 @@ void ATowerDefenseHUD::DrawHUD()
         }
         if(right){
             if(Hover>=0&&G.pads[Hover].block&&G.pads[Hover].kind<0){
-                if(G.lift(Hover))Tone(440,.12f,.1f,.6f);
+                if(G.lift(Hover)){NoticeFor=0;Tone(440,.12f,.1f,.6f);}
                 else Tell(TEXT("웨이브 사이에만 블록을 회수할 수 있어요"));
             }
             Focus=-1;
@@ -155,16 +203,25 @@ void ATowerDefenseHUD::DrawHUD()
         if(click&&Hover>=0&&Focus>=0&&G.pads[Hover].kind<0){Focus=-1;click=false;}
         if(click&&Hover>=0&&(Hand.holding()||G.pads[Hover].kind>=0)){
             const Pad& p=G.pads[Hover];
+            NoticeFor=0;
             if(p.kind>=0){Hand.inspect(Hover);Tone(650);}
             else if(!Game::ground(Hover))Tell(TEXT("바위와 입구, 캠프에는 설치할 수 없어요"));
+            else if(Hand.tower()&&G.gold<Catalog[Pick].cost){
+                const int cost=Catalog[Pick].cost;
+                Tell(TEXT("골드가 부족해 타워를 설치할 수 없어요"),
+                    FString::Printf(TEXT("필요 %d G   ·   보유 %d G   ·   %d G 부족"),cost,G.gold,cost-G.gold));
+            }
+            else if(!p.block&&G.used>=Game::Limit){
+                Tell(Pick==5?TEXT("블록을 더 설치할 수 없어요"):TEXT("새 블록에 타워를 설치할 수 없어요"),
+                    FString::Printf(TEXT("블록 %d / %d 사용 중   ·   블록 한도에 도달했어요"),G.used,Game::Limit));
+            }
             else if(!p.block&&G.running)Tell(TEXT("전투 중에는 기존 블록에만 타워를 세울 수 있어요"));
-            else if(!p.block&&G.used==Game::Limit)Tell(TEXT("빈 블록을 우클릭해 회수하세요"));
             else if(!p.block&&G.search(Hover).empty())Tell(TEXT("캠프까지 한 길은 남겨 주세요"));
             else if(Pick==5){
                 if(p.block)Tell(TEXT("아래에서 타워를 선택하고 블록을 클릭하세요"));
                 else if(G.put(Hover)){Tone(345,.13f,.11f,1.75f);Focus=-1;}
             }else if(G.build(Hover,Pick)){Tone(530,.18f,.12f,1.55f);Focus=-1;}
-            else Tell(TEXT("골드가 부족해요"));
+            else Tell(TEXT("이 칸에는 타워를 설치할 수 없어요"));
         }
     }
     // Preview a proposed maze, leaving the active simulation unchanged.
@@ -245,7 +302,7 @@ void ATowerDefenseHUD::DrawHUD()
     pill(1378,88,Fast?Yellow:Paper);Label(1422,54,Fast?TEXT("2x"):TEXT("1x"),26,Navy);
     pill(1482,82);Box(1510,42,9,25,Navy,3);Box(1527,42,9,25,Navy,3);
     FString hint;
-    if(NoticeFor>0)hint=Notice;
+    if(NoticeFor>0&&NoticeDetail.IsEmpty())hint=Notice;
     else if(Hand.Dragging||volumeHover)hint=TEXT("효과음 크기    ·    슬라이더를 드래그하거나 마우스 휠로 조절하세요");
     else if(Focus>=0)hint=TEXT("U 강화    ·    Delete 판매    ·    ESC 선택 해제");
     else if(G.running)hint=FString::Printf(TEXT("%d마리 남음    ·    1~5 타워 선택    ·    ESC 선택 해제"),Rounds[G.wave-1].count-G.emitted+int(G.mobs.size()));
@@ -282,6 +339,7 @@ void ATowerDefenseHUD::DrawHUD()
     Box(1248,775,316,102,Deep,25);Box(1248,768,316,102,G.running?Navy:Pink,25);
     Label(1406,806,G.running?TEXT("방어 중"):wv%5==0?TEXT("보스 웨이브 시작"):TEXT("웨이브 시작"),30,Paper);
     Label(1406,844,G.running?FString::Printf(TEXT("%d / %d"),G.emitted,Rounds[G.wave-1].count):TEXT("SPACE"),19,Milk);
+    if(!Pause&&!G.ended())DrawAnnouncements();
     if(Pause||G.ended()){
         Box(-DX/ScaleUI,-DY/ScaleUI,Canvas->SizeX/ScaleUI,Canvas->SizeY/ScaleUI,Deep,0,.6f);
         Box(502,295,596,320,Navy,34);Box(502,286,596,320,Paper,34);
