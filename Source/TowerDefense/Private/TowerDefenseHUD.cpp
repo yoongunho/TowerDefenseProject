@@ -290,9 +290,7 @@ bool ATowerDefenseHUD::AnimatedModel(const Critter& m)
     float phase=Clip==5?FMath::Clamp(1.f-m.flash/.105f,0.f,1.f):
         FMath::Fmod((Clip==4?G.clock*.625f:m.travel/(m.type==1?80.f:66.f))+.27f*m.id,1.f);
     Part->SetPosition(phase*Moves[Clip]->GetPlayLength(),false);
-    Point v=G.at(m.travel+12)-G.at(m.travel-12);
-    float turn=-FMath::Clamp(v.x/24.f,-1.f,1.f)*22;
-    Part->SetWorldTransform(FTransform(FRotator(0,turn,0),W(m.p,2.5f),FVector(size)));
+    Part->SetWorldTransform(FTransform(VisitorFacing(G,m),W(m.p,2.5f),FVector(size)));
     if(m.ice>0||m.venom>0){
         const uint32 tint=m.ice>0?Blue:Green;
         for(int i=0;i<3;++i)Mesh(Ball,tint,W(m.p+Dir(G.clock*3+i*2.0944f)*(18*size),42*size),FVector(5*size));

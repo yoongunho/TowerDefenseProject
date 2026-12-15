@@ -14,6 +14,11 @@ inline FLinearColor Ink(uint32 h) {
     return FLinearColor::FromSRGBColor(FColor(h>>16,(h>>8)&255,h&255,255));
 }
 inline FVector W(Point p,float z=0){return FVector(414-p.y,p.x-800,z);}
+inline FRotator VisitorFacing(const Game& game,const Critter& m){
+    const Point v=game.heading(m.travel);
+    // Board motion maps to (-v.y,v.x). Both models face local -X.
+    return FVector(v.y,-v.x,0).Rotation();
+}
 inline FVector World(double x,double y,double z){return FVector(414-y,x-800,z);}
 inline FVector Size(double x,double y,double z){return FVector(y,x,z);}
 inline Point Dir(float a){return {FMath::Cos(a),FMath::Sin(a)};}

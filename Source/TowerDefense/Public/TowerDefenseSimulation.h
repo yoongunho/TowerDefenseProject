@@ -120,6 +120,11 @@ struct Game
         if(!i)return path.front();
         return path[i-1]+(path[i]-path[i-1])*((s-dist[i-1])/(dist[i]-dist[i-1]));
     }
+    Point heading(float travel) const {
+        // Smooth the lane normal across the bend so the 20 cm inner
+        // offset never doubles back at the tightest part of a corner.
+        return at(travel+16.f)-at(travel-16.f);
+    }
     bool build(int slot,int kind) {
         if(ended()||slot<0||slot>=int(pads.size())||kind<0||kind>=5||pads[slot].kind>=0||gold<Catalog[kind].cost)return false;
         if(!pads[slot].block&&!put(slot))return false;
@@ -208,7 +213,7 @@ struct Game
                 if(ahead.lane()==m.lane()&&ahead.hp>0)
                     m.travel=std::min(m.travel,std::max(0.f,ahead.travel-(ahead.type==2?48:42)));
             }
-            Point v=at(m.travel+4)-at(m.travel-4);
+            Point v=heading(m.travel);
             float spread=std::min({20.f,m.travel*.5f,(dist.back()-m.travel)*.5f});
             m.p=at(m.travel)+Point{-v.y,v.x}*(m.lane()*std::max(0.f,spread)/std::max(.01f,v.len()));
         }

@@ -168,9 +168,13 @@ void ATowerDefenseHUD::Visitor(const Critter& m)
     float a=m.travel*.086f+m.id*2,hop=FMath::Abs(FMath::Sin(a)),s=m.type==3?1.75f:m.type==2?1.26f:m.type==1?.82f:1;
     float z=(23+hop*9)*s;
     uint32 c=m.flash>0?Milk:m.ice>0?Blue:m.venom>0?Green:body[m.type];
-    Point b=m.p;
+    const FRotator facing=VisitorFacing(G,m);
+    const FVector center=W(m.p,z);
+    auto place=[&](float x,float y,float dz){
+        return center+facing.RotateVector(FVector(-y,x,dz)*s);
+    };
     auto blob=[&](uint32 color,float x,float y,float dz,float w,float d,float h){
-        Mesh(Ball,color,W(b+Point{x*s,y*s},z+dz*s),Size(w,d,h)*s);
+        Mesh(Ball,color,place(x,y,dz),Size(w,d,h)*s,facing);
     };
     blob(c,0,0,0,45-4*hop,41,39+6*hop);
     blob(Milk,0,10,6,35,27,31);
@@ -180,12 +184,12 @@ void ATowerDefenseHUD::Visitor(const Critter& m)
         blob(c,21*i,0,4+i*FMath::Cos(a)*6,10,13,15);
         blob(Navy,10*i,5+i*FMath::Sin(a)*8,-16,12,17,9);
         if(m.type==1)blob(c,9*i,-4,24,11,12,24);
-        if(m.type==3)Mesh(PeakMesh,Yellow,W(b+Point{i*11*s,0},z+26*s),Size(14,14,19)*s);
+        if(m.type==3)Mesh(PeakMesh,Yellow,place(i*11,0,26),Size(14,14,19)*s,facing);
     }
     blob(Navy,0,22,8,4,4,3);
     if(m.type==0){blob(Pine,-5,-4,23,16,8,8);blob(Mint,6,-4,25,13,8,11);}
     if(m.type==2){blob(Purple,0,-9,15,48,26,19);blob(Yellow,0,-11,24,11,11,10);}
-    if(m.type==3)Mesh(Drum,Yellow,W(b,z+21*s),Size(32,32,11)*s);
+    if(m.type==3)Mesh(Drum,Yellow,place(0,0,21),Size(32,32,11)*s,facing);
 }
 
 void ATowerDefenseHUD::Animate()
