@@ -1,0 +1,22 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.7",
+    "Category": "Games",
+    "Description": "Tower Defense",
+    "Modules": [
+        {
+            "Name": "TowerDefense",
+            "Type": "Runtime",
+            "LoadingPhase": "Default"
+        }
+    ],
+    "Plugins": [
+        {
+            "Name": "VisualStudioCodeSourceCodeAccess",
+            "Enabled": true,
+            "TargetAllowList": [
+                "Editor"
+            ]
+        }
+    ]
+}
