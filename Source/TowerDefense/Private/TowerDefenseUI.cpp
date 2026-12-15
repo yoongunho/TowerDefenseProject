@@ -255,6 +255,7 @@ void ATowerDefenseHUD::DrawHUD()
             }
         }
     }
+    DrawAttacks();
     for(const auto& m:G.mobs){
         if(m.hp>=m.cap&&m.type!=3)continue;
         auto q=Screen(m.p,m.type==3?116:68);

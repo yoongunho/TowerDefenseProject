@@ -125,9 +125,11 @@ void ATowerDefenseHUD::Tower(const Pad& p)
     float z=62+pop+3*p.level+2*FMath::Sin(G.clock*3+b.x)-p.kick*29;
     if(Shapes[4+t]&&Shapes[9]){
         Model(9,W(b,26+pop));
-        Model(4+t,W(b,z),1+.035f*(p.level-1),-FMath::Cos(p.angle)*19);
+        const float recoil=p.kick/.18f;
+        const float pulse=FMath::Sin(PI*recoil);
+        const Point shift=Dir(p.angle)*((t==2?0.f:t==3?-3.f:-8.f)*pulse);
+        Model(4+t,W(b+shift,z+5*pulse),1+.035f*(p.level-1)+.085f*pulse,-FMath::Cos(p.angle)*19);
         for(int j=0;j<p.level;++j)Mesh(Ball,Yellow,W(b+Point{(j-(p.level-1)*.5f)*12,30},39+pop),Size(9,8,9));
-        if(p.kick>.04f)Mesh(Ball,Colors[t],W(b+Dir(p.angle)*30,z+24),FVector(55*p.kick));
         return;
     }
     Mesh(Drum,Navy,W(b,31+pop),Size(64,64,10));
@@ -209,23 +211,30 @@ void ATowerDefenseHUD::Animate()
     for(const auto& m:G.mobs)Visitor(m);
     for(const auto& e:G.fx){
         float t=e.age/e.life;
-        if(e.kind==3||e.kind==7){
-            FVector last=W(e.a,e.kind==3?117:35);
-            for(int i=1;i<=6;++i){
-                FVector v=FMath::Lerp(W(e.a,e.kind==3?117:35),W(e.b,35),i/6.f);
-                if(i!=6)v+=FVector(9*FMath::Sin(i*7+t*8),7*FMath::Cos(i*6+t*9),i%2?9:-9);
-                Link(Lilac,last,v,8-5*t);Link(Milk,last+FVector(0,0,3),v+FVector(0,0,3),4-3*t);last=v;
-            }
-        }else if(e.kind==2||e.kind==6){
-            float radius=(e.kind==2?176:94)*t;
-            for(int j=0;j<22;++j)Mesh(Ball,e.kind==2?Blue:Yellow,W(e.a+Dir(j*PI/11)*radius,11+16*t),FVector(12-10*t));
-        }else if(e.kind==5){
+        if(e.age<0)continue;
+        if(e.kind==5){
             for(int j=0;j<9;++j)Mesh(BoxMesh,Colors[j%5],W(e.a+Dir(j*.698f+e.id)*(42*t),20+44*FMath::Sin(t*PI)),FVector(9-8*t),FRotator(j*11,t*540,j*27));
-        }else{
-            FVector v=FMath::Lerp(W(e.a,90),W(e.b,31),t);
-            v.Z+=(e.kind==1?69:12)*FMath::Sin(PI*t);
-            Mesh(Ball,Colors[e.kind],v,FVector(e.kind==1?24:15));
-            Mesh(Ball,Milk,v+FVector(0,0,6),FVector(8));
+        }else if(e.kind==2){
+            // A rising crown of ice travels out to the actual slow radius.
+            const float size=FMath::Sin(PI*t);
+            for(int j=0;j<12;++j){
+                const float a=j*PI/6;
+                Point q=e.a+Dir(a)*(e.radius*FMath::Min(1.f,1.8f*t));
+                Mesh(PeakMesh,j%2?Blue:Snow,W(q,4+14*size),FVector(14,14,37)*size,FRotator(0,0,0));
+            }
+        }else if((e.kind==0||e.kind==1||e.kind==4)&&e.age<e.flight()){
+            const float u=e.age/e.flight();
+            const FVector v=W(e.projectile(u),e.height(u));
+            const float d=e.kind==1?27.f:e.kind==4?19.f:14.f;
+            Mesh(Ball,Colors[e.kind],v,FVector(d));
+            Mesh(Ball,Milk,v+FVector(-.27*d,-.16*d,.32*d),FVector(d*.37));
+            if(e.kind==1)Mesh(Ball,Mint,v+FVector(0,0,13),FVector(8,15,7),FRotator(0,360*u,0));
+        }else if(e.kind==1){
+            const float u=(e.age-e.flight())/(e.life-e.flight());
+            for(int i=0;i<8;++i){
+                Point q=e.b+Dir(i*PI/4+e.id)*(u*e.radius*.85f);
+                Mesh(Ball,i%2?Berry:Pink,W(q,9+(i%2?180:265)*u*(1-u)),FVector(13*(1-u)));
+            }
         }
     }
 }

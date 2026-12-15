@@ -27,6 +27,7 @@ struct Pad {
     int kind=-1,level=1,paid=0;
     float wait=0,angle=1.57f,kick=0,bounce=0;
     float radius() const {return Catalog[kind].range+(level-1)*17;}
+    float splashRadius() const {return 88.f+6.f*level;}
     int upgrade() const {return Catalog[kind].cost*(level+1)/2;}
     float power() const {return level==1?1.f:level==2?1.85f:3.2f;}
 };
@@ -34,13 +35,23 @@ struct Critter {
     int type=0,id=0;
     float hp=0,cap=0,travel=0,speed=0,ice=0,venom=0,dps=0,flash=0;
     Point p;
+    float hitHeight() const {return type==3?53.f:type==2?39.f:type==1?26.f:32.f;}
     int lane() const {return type==3?0:type==2?-1:type==1?1:(id%2?1:-1);}
 };
 struct Effect {
     int kind;
     Point a,b;
-    float age,life;
+    float age,life; // Negative age queues a visual jump, never damage.
     int id;
+    float radius=0, startZ=0, endZ=0;
+    int fromId=0;
+    static constexpr float JumpTime=.055f;
+    float flight() const {return kind==0?.105f:kind==1?.165f:.145f;}
+    Point projectile(float u) const {return a+(b-a)*u;}
+    float height(float u) const {
+        const float arc=kind==1?86.f:kind==4?48.f:16.f;
+        return startZ+(endZ-startZ)*u+4.f*arc*u*(1.f-u);
+    }
 };
 struct Round {int count;float interval,hp;};
 inline constexpr Round Rounds[]={
@@ -169,18 +180,23 @@ struct Game
         p.wait=spec.delay*(1-.065f*(p.level-1));p.kick=.18f;
         float power=p.power(),damage=spec.damage*power;
         Point target=first->p;
-        fx.push_back({p.kind,p.p,target,0,p.kind==2?.38f:.16f,first->id});
+        constexpr float duration[]={.32f,.56f,.62f,.38f,.55f};
+        constexpr float muzzle[]={35,35,38,46,40};
+        const float area=p.kind==1?p.splashRadius():p.kind==2?p.radius():0;
+        fx.push_back({p.kind,p.p,target,0,duration[p.kind],first->id,area,
+            62+3*p.level+muzzle[p.kind],first->hitHeight()});
         switch(p.kind) {
         case 0:hit(*first,damage);break;
         case 1:
-            for(auto& m:mobs)if((m.p-target).len()<=88+6*p.level)hit(m,damage);
-            fx.push_back({6,target,target,0,.29f,0});break;
+            for(auto& m:mobs)if((m.p-target).len()<=area)hit(m,damage);
+            break;
         case 2:
-            for(auto& m:mobs)if((m.p-p.p).len()<=p.radius()) {
+            for(auto& m:mobs)if((m.p-p.p).len()<=area) {
                 hit(m,damage);m.ice=1.22f+.18f*p.level;
             }break;
         case 3:{
             int visited[5]={first->id};hit(*first,damage);
+            float prevZ=first->hitHeight();
             for(int j=1;j<2+p.level;++j){
                 Critter* next=nullptr;float nearDist=146;
                 for(auto& m:mobs) {
@@ -189,7 +205,9 @@ struct Game
                 }
                 if(!next)break;
                 visited[j]=next->id;damage*=.8f;hit(*next,damage);
-                fx.push_back({7,target,next->p,0,.16f,next->id});target=next->p;
+                fx.push_back({7,target,next->p,-j*Effect::JumpTime,.31f,next->id,0,
+                    prevZ,next->hitHeight(),visited[j-1]});
+                target=next->p;prevZ=next->hitHeight();
             }break;}
         case 4:hit(*first,damage);first->venom=3.2f;first->dps=std::max(first->dps,15*power);break;
         }
@@ -217,6 +235,16 @@ struct Game
             float spread=std::min({20.f,m.travel*.5f,(dist.back()-m.travel)*.5f});
             m.p=at(m.travel)+Point{-v.y,v.x}*(m.lane()*std::max(0.f,spread)/std::max(.01f,v.len()));
         }
+        // Track moving targets until impact. Area attacks stay at their actual centers.
+        // On despawn retain the last position so the discharge doesn't snap backwards.
+        for(auto& e:fx){
+            if(e.kind!=3 && e.kind!=7 && e.kind!=0 && e.kind!=4)continue;
+            if((e.kind==0||e.kind==4)&&e.age>e.flight())continue;
+            for(const auto& m:mobs){
+                if(m.id==e.id)e.b=m.p;
+                if(e.fromId && m.id==e.fromId)e.a=m.p;
+            }
+        }
         for(auto& p:pads)if(p.kind>=0&&p.wait<=0)attack(p);
         std::erase_if(mobs,[&](const Critter& m){
             if(m.hp<=0) {
@@ -231,6 +259,8 @@ struct Game
         if(lives>0&&mobs.empty()&&emitted==r.count){
             running=false;gold+=35+wave*4;won=wave==10;
         }
+        // No more ticks run behind the end screen; don't freeze mid-discharge.
+        if(ended())fx.clear();
     }
 };
 }

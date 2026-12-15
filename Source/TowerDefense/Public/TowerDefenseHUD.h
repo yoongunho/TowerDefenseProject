@@ -70,6 +70,7 @@ private:
     void Launch();
     void Tell(FString message,FString detail=FString());
     void DrawAnnouncements();
+    void DrawAttacks();
     void ResetRun();
     void Box(float x,float y,float w,float h,uint32 color,float radius=12,float alpha=1);
     void Line(float x,float y,float u,float v,float width,uint32 color);
