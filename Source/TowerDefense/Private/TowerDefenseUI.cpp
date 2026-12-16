@@ -14,6 +14,9 @@ namespace TDView {
 const TCHAR* Names[]={TEXT("씨앗"),TEXT("베리"),TEXT("서리"),TEXT("번개"),TEXT("독꿀"),TEXT("블록")};
 const TCHAR* Tips[]={TEXT("빠른 단일 공격"),TEXT("주변까지 폭발 피해"),TEXT("범위 내 이동 속도 47% 감소"),TEXT("최대 3~5마리 연쇄 공격"),TEXT("3.2초간 지속 피해"),TEXT("무료로 길을 바꾸고 위에 타워를 설치하세요")};
 constexpr uint32 Deep=0x202941,MutedInk=0x586383,Paper=0xFFFFF6;
+static FString GoldShortfall(int cost,int gold){
+    return FString::Printf(TEXT("필요 %d G   ·   보유 %d G   ·   %d G 부족"),cost,gold,cost-gold);
+}
 }
 void ATowerDefenseHUD::Box(float x,float y,float w,float h,uint32 color,float radius,float alpha)
 {
@@ -192,24 +195,30 @@ void ATowerDefenseHUD::DrawHUD()
         }
         if(Focus>=0){
             if((click&&over(552,783,238,76))||key(EKeys::U)){
-                if(G.boost(Focus))Tone(515,.2f,.14f,2);
-                else Tell(G.pads[Focus].level==3?TEXT("최고 레벨입니다"):TEXT("골드가 부족해요"));
+                const Pad& tower=G.pads[Focus];
+                if(tower.level>=3)Tell(TEXT("최고 레벨입니다"));
+                else if(G.gold<tower.upgrade()){
+                    Tell(TEXT("골드가 부족해 타워를 강화할 수 없어요"),
+                        GoldShortfall(tower.upgrade(),G.gold));
+                }else if(G.boost(Focus)){
+                    NoticeFor=0;
+                    Tone(515,.2f,.14f,2);
+                }
             }else if((click&&over(808,783,203,76))||key(EKeys::Delete)){
-                G.sell(Focus);Focus=-1;Tone(380,.18f,.12f,.7f);
-            }else if(click&&over(1028,783,168,76))Focus=-1;
+                G.sell(Focus);Focus=-1;NoticeFor=0;Tone(380,.18f,.12f,.7f);
+            }else if(click&&over(1028,783,168,76)){Focus=-1;NoticeFor=0;}
         }else if(click){
             for(int j=0;j<6;++j)if(over(36+j*199,768,186,102))Choose(j==0?5:j-1);
         }
-        if(click&&Hover>=0&&Focus>=0&&G.pads[Hover].kind<0){Focus=-1;click=false;}
+        if(click&&Hover>=0&&Focus>=0&&G.pads[Hover].kind<0){Focus=-1;NoticeFor=0;click=false;}
         if(click&&Hover>=0&&(Hand.holding()||G.pads[Hover].kind>=0)){
             const Pad& p=G.pads[Hover];
             NoticeFor=0;
             if(p.kind>=0){Hand.inspect(Hover);Tone(650);}
             else if(!Game::ground(Hover))Tell(TEXT("바위와 입구, 캠프에는 설치할 수 없어요"));
             else if(Hand.tower()&&G.gold<Catalog[Pick].cost){
-                const int cost=Catalog[Pick].cost;
                 Tell(TEXT("골드가 부족해 타워를 설치할 수 없어요"),
-                    FString::Printf(TEXT("필요 %d G   ·   보유 %d G   ·   %d G 부족"),cost,G.gold,cost-G.gold));
+                    GoldShortfall(Catalog[Pick].cost,G.gold));
             }
             else if(!p.block&&G.used>=Game::Limit){
                 Tell(Pick==5?TEXT("블록을 더 설치할 수 없어요"):TEXT("새 블록에 타워를 설치할 수 없어요"),
